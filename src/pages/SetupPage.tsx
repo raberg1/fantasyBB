@@ -134,6 +134,25 @@ export function SetupPage() {
       </div>
 
       <div className="card">
+        <h2 className="text-2xl font-bold mb-4">My Team</h2>
+        <p className="text-sm text-gray-600 mb-4">
+          Select which team you're managing. This enables the "My Team" page and shows alerts during the draft when it's your pick.
+        </p>
+        <select
+          value={config.myTeamId || ''}
+          onChange={(e) => updateConfig({ myTeamId: e.target.value || undefined })}
+          className="input-field w-full max-w-md"
+        >
+          <option value="">-- Select Your Team --</option>
+          {teams.map((team) => (
+            <option key={team.id} value={team.id}>
+              {team.name} {team.owner && `(${team.owner})`}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div className="card">
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-2xl font-bold">Scoring Weights</h2>
           <button

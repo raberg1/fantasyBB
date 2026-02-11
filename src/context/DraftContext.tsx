@@ -1,8 +1,16 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import { DraftPick, DraftState, DraftAction } from '../types';
+import { DraftPick, DraftState, DraftAction, LeagueConfig, Player, Team } from '../types';
 import { saveToStorage, loadFromStorage } from '../utils/helpers/localStorage';
 import { STORAGE_KEYS } from '../utils/helpers/constants';
-import { initializeDraftPicks, getCurrentPickInfo, isDraftComplete, getDraftProgress } from '../utils/helpers/draftHelpers';
+import {
+  initializeDraftPicks,
+  initializeDraftPicksFromCustomOrder,
+  lockKeeperPicks,
+  assignKeeperPlayers,
+  getCurrentPickInfo,
+  isDraftComplete,
+  getDraftProgress,
+} from '../utils/helpers/draftHelpers';
 
 interface DraftContextValue {
   draftState: DraftState | null;
@@ -11,7 +19,15 @@ interface DraftContextValue {
   isComplete: boolean;
   progress: number;
 
-  initializeDraft: (leagueId: string, teamCount: number, roundCount: number, teamIds: string[]) => void;
+  initializeDraft: (
+    leagueId: string,
+    teamCount: number,
+    roundCount: number,
+    teamIds: string[],
+    config: LeagueConfig,
+    teams: Team[],
+    players: Player[]
+  ) => void;
   draftPlayer: (playerId: string) => void;
   undoLastPick: () => void;
   updatePick: (pickNumber: number, playerId: string) => void;
@@ -42,27 +58,33 @@ export function DraftProvider({ children }: { children: ReactNode }) {
     leagueId: string,
     teamCount: number,
     roundCount: number,
-    teamIds: string[]
+    teamIds: string[],
+    config: LeagueConfig,
+    teams: Team[],
+    players: Player[]
   ) => {
-    // Create teams array for initialization
-    const teams = teamIds.map((id, index) => ({
-      id,
-      name: `Team ${index + 1}`,
-      owner: '',
-      draftPosition: index + 1,
-      keepers: [],
-      roster: [],
-      projectedPoints: 0,
-      projectedPPG: 0,
-    }));
+    // Use custom order if provided, otherwise generate straight draft
+    let picks = config.customDraftOrder
+      ? initializeDraftPicksFromCustomOrder(config.customDraftOrder, teams)
+      : initializeDraftPicks(teamCount, roundCount, teams);
 
-    const picks = initializeDraftPicks(teamCount, roundCount, teams);
+    // Lock keeper picks (THIS FUNCTION ALREADY EXISTS!)
+    const allKeepers = teams.flatMap((t) => t.keepers);
+    if (allKeepers.length > 0) {
+      picks = lockKeeperPicks(picks, allKeepers);
+
+      // Assign keeper players to their locked picks
+      picks = assignKeeperPlayers(picks, players);
+    }
+
+    // Find the first non-locked, non-picked slot
+    const currentPickInfo = getCurrentPickInfo(picks);
 
     const newDraftState: DraftState = {
       leagueId,
-      currentPick: 1,
-      currentRound: 1,
-      isComplete: false,
+      currentPick: currentPickInfo.currentPick?.pick || 1,
+      currentRound: currentPickInfo.round,
+      isComplete: isDraftComplete(picks),
       picks,
       history: [],
     };

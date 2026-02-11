@@ -12,7 +12,13 @@ export function Navigation() {
   const navItems = [
     { path: '/setup', label: 'League Setup', enabled: true },
     { path: '/import', label: 'Import Players', enabled: !!config },
+    { path: '/keepers', label: 'Keepers', enabled: !!config && players.length > 0 },
     { path: '/draft', label: 'Draft Board', enabled: !!config && players.length > 0 },
+    { path: '/draft-results', label: 'Draft Results', enabled: !!config && players.length > 0 },
+    { path: '/rosters', label: 'Rosters', enabled: !!config && players.length > 0 },
+    { path: '/my-team', label: 'My Team', enabled: !!config?.myTeamId },
+    { path: '/queue', label: 'Queue', enabled: !!config && players.length > 0 },
+    { path: '/projections', label: 'Projections', enabled: !!config && players.length > 0 },
     { path: '/analysis', label: 'Analysis', enabled: !!config && players.length > 0 },
     { path: '/export', label: 'Export', enabled: !!config },
   ];

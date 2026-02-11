@@ -12,6 +12,7 @@ interface LeagueContextValue {
   updateSeasonLimits: (limits: SeasonLimits) => void;
   addTeam: (team: Omit<Team, 'id' | 'roster' | 'projectedPoints' | 'projectedPPG'>) => void;
   updateTeam: (teamId: string, updates: Partial<Team>) => void;
+  updateAllTeams: (updatesMap: Map<string, Partial<Team>>) => void;
   removeTeam: (teamId: string) => void;
   reset: () => void;
   saveToStorage: () => void;
@@ -121,6 +122,13 @@ export function LeagueProvider({ children }: { children: ReactNode }) {
     setTeams(teams.map((t) => (t.id === teamId ? { ...t, ...updates } : t)));
   };
 
+  const updateAllTeams = (updatesMap: Map<string, Partial<Team>>) => {
+    setTeams(teams.map((t) => {
+      const updates = updatesMap.get(t.id);
+      return updates ? { ...t, ...updates } : t;
+    }));
+  };
+
   const removeTeam = (teamId: string) => {
     setTeams(teams.filter((t) => t.id !== teamId));
   };
@@ -148,6 +156,7 @@ export function LeagueProvider({ children }: { children: ReactNode }) {
         updateSeasonLimits,
         addTeam,
         updateTeam,
+        updateAllTeams,
         removeTeam,
         reset,
         saveToStorage: save,

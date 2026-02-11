@@ -1,4 +1,23 @@
-import { DraftPick, DraftOrder, Team, KeeperInfo } from '../../types';
+import { DraftPick, DraftOrder, Team, KeeperInfo, DraftPickAssignment, Player } from '../../types';
+
+/**
+ * Initialize draft picks from custom draft order
+ * (used when draft picks have been traded)
+ */
+export function initializeDraftPicksFromCustomOrder(
+  customOrder: DraftPickAssignment[],
+  teams: Team[]
+): DraftPick[] {
+  return customOrder.map((assignment) => ({
+    round: assignment.round,
+    pick: assignment.pick,
+    pickInRound: assignment.pickInRound,
+    teamId: assignment.teamId,
+    playerId: null,
+    isKeeperLocked: false,
+    timestamp: null,
+  }));
+}
 
 /**
  * Initialize draft picks for a straight draft
@@ -139,4 +158,35 @@ export function calculateKeeperInvestmentScore(
   if (roundCost === 0) return 0;
 
   return (player.totalPoints * yearsRemaining) / roundCost;
+}
+
+/**
+ * Assigns keeper players to their locked draft picks
+ * Matches players with keeperInfo to the corresponding locked picks
+ */
+export function assignKeeperPlayers(
+  picks: DraftPick[],
+  players: Player[]
+): DraftPick[] {
+  return picks.map((pick) => {
+    if (!pick.isKeeperLocked) return pick;
+
+    // Find the keeper player for this pick
+    const keeperPlayer = players.find(
+      (p) =>
+        p.isKeeper &&
+        p.keeperInfo?.teamId === pick.teamId &&
+        p.keeperInfo?.round === pick.round
+    );
+
+    if (keeperPlayer) {
+      return {
+        ...pick,
+        playerId: keeperPlayer.id,
+        timestamp: new Date().toISOString(),
+      };
+    }
+
+    return pick;
+  });
 }

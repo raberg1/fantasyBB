@@ -58,6 +58,13 @@ export interface SeasonLimits {
   };
 }
 
+export interface DraftPickAssignment {
+  pick: number;              // Overall pick 1-300
+  teamId: string;
+  round: number;             // Round 1-25
+  pickInRound: number;       // Position within round (1-12)
+}
+
 export interface LeagueConfig {
   id: string;
   name: string;
@@ -69,6 +76,12 @@ export interface LeagueConfig {
   rosterPositions: RosterPosition[];
   scoringWeights: ScoringWeights;
   seasonLimits: SeasonLimits;
+
+  // User's team tracking
+  myTeamId?: string;         // Which team belongs to the user
+
+  // Custom draft order (for pick trading)
+  customDraftOrder?: DraftPickAssignment[];
 
   createdAt: string;
   updatedAt: string;

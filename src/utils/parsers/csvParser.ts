@@ -136,6 +136,7 @@ export async function parseFanGraphsCSV(
     const players: Player[] = [];
     const errors: string[] = [];
     let skipped = 0;
+    let mlbamIdCount = 0; // Debug: count players with MLBAM IDs
 
     Papa.parse(file, {
       header: true,
@@ -175,12 +176,25 @@ export async function parseFanGraphsCSV(
               return;
             }
 
+            // Extract MLBAMID for position eligibility lookup
+            const mlbamId = row.MLBAMID || row.MLB || row.mlbamid;
+            const parsedMlbamId = mlbamId ? parseInt(mlbamId, 10) : undefined;
+
+            // Debug: Log first few MLBAM IDs
+            if (parsedMlbamId && !isNaN(parsedMlbamId)) {
+              mlbamIdCount++;
+              if (mlbamIdCount <= 3) {
+                console.log(`Player ${name}: MLBAMID = ${parsedMlbamId} (raw: "${mlbamId}")`);
+              }
+            }
+
             const player: Player = {
-              id: `${name}_${team}`.replace(/[^a-zA-Z0-9_]/g, '_'),
+              id: `${name}_${team}_${type}`.replace(/[^a-zA-Z0-9_]/g, '_'),
               name,
               team,
               positions,
               playerType: type,
+              mlbamId: parsedMlbamId && !isNaN(parsedMlbamId) ? parsedMlbamId : undefined,
               hittingStats,
               pitchingStats,
               totalPoints: 0,
@@ -207,6 +221,7 @@ export async function parseFanGraphsCSV(
           }
         });
 
+        console.log(`CSV Parse complete: ${players.length} players, ${mlbamIdCount} with MLBAM IDs`);
         resolve({ players, errors, skipped });
       },
       error: (error) => {

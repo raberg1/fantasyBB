@@ -96,6 +96,8 @@ export const STORAGE_KEYS = {
   PLAYERS: 'fantasyBB_players',
   DRAFT_STATE: 'fantasyBB_draftState',
   TEAMS: 'fantasyBB_teams',
+  LINEUPS: 'fantasyBB_lineups',
+  QUEUE: 'fantasyBB_queue',
   VERSION: 'fantasyBB_version',
 };
 

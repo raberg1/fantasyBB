@@ -3,11 +3,12 @@ import { useNavigate } from 'react-router-dom';
 import { useLeague } from '../context/LeagueContext';
 import { usePlayer } from '../context/PlayerContext';
 import { parseFanGraphsCSV, mergePlayers, validatePlayers } from '../utils/parsers/csvParser';
-import { PlayerType } from '../types';
+import { PlayerType, PlayerPosition } from '../types';
+import { fetchMultiplePlayerPositions } from '../utils/api/mlbStatsApi';
 
 export function ImportPage() {
   const { config } = useLeague();
-  const { setPlayers, recalculateVOR, players } = usePlayer();
+  const { setPlayers, recalculateVOR, players, updatePlayer } = usePlayer();
   const navigate = useNavigate();
 
   const [importing, setImporting] = useState(false);
@@ -17,6 +18,14 @@ export function ImportPage() {
     errors?: string[];
   }>({});
   const [needsVORRecalc, setNeedsVORRecalc] = useState(false);
+
+  // Position fetching state
+  const [fetchingPositions, setFetchingPositions] = useState(false);
+  const [positionProgress, setPositionProgress] = useState({ current: 0, total: 0 });
+  const [positionResults, setPositionResults] = useState<{
+    updated: number;
+    skipped: number;
+  } | null>(null);
 
   // Recalculate VOR when players are imported
   useEffect(() => {
@@ -112,6 +121,118 @@ export function ImportPage() {
       const pitcherCount = allPlayers.filter((p) => p.playerType === PlayerType.PITCHER).length;
 
       setImportResults({ hitters: hitterCount, pitchers: pitcherCount });
+    }
+  };
+
+  const handleFetchPositions = async () => {
+    if (players.length === 0) {
+      alert('Please import players first');
+      return;
+    }
+
+    // Debug: Check what mlbamIds are in the player data
+    const allHitters = players.filter((p) => p.playerType === PlayerType.HITTER);
+    console.log('Total hitters:', allHitters.length);
+    console.log('Sample hitter data:', allHitters.slice(0, 3).map(p => ({
+      name: p.name,
+      mlbamId: p.mlbamId,
+      id: p.id
+    })));
+
+    // Get all hitters with MLBAM IDs
+    // Sort by total points to prioritize likely draftable players
+    const allHittersWithIds = players
+      .filter((p) => p.playerType === PlayerType.HITTER && p.mlbamId)
+      .sort((a, b) => b.totalPoints - a.totalPoints);
+
+    // Option: Only fetch top 1000 players to save time (12 teams × 25 rounds = 300 picks)
+    // Top 1000 gives plenty of buffer for draft flexibility
+    const TOP_N = 1000;
+    const hittersWithIds = allHittersWithIds.slice(0, Math.min(TOP_N, allHittersWithIds.length));
+
+    console.log(`Total hitters with mlbamId: ${allHittersWithIds.length}`);
+    console.log(`Fetching positions for top ${hittersWithIds.length} hitters`);
+
+    if (hittersWithIds.length === 0) {
+      alert(
+        'No players with MLB IDs found. Make sure your CSV includes the MLBAMID column.\n\n' +
+        `Checked ${allHitters.length} hitters, none had mlbamId field.\n\n` +
+        'Check the browser console (F12) for debug info.'
+      );
+      return;
+    }
+
+    setFetchingPositions(true);
+    setPositionProgress({ current: 0, total: hittersWithIds.length });
+    setPositionResults(null);
+
+    try {
+      const mlbamIds = hittersWithIds.map((p) => p.mlbamId!);
+
+      // Fetch positions from MLB Stats API
+      const positionMap = await fetchMultiplePlayerPositions(
+        mlbamIds,
+        5, // 5-game minimum
+        (current, total) => {
+          setPositionProgress({ current, total });
+        }
+      );
+
+      // Build a map of player ID to new positions
+      const positionUpdates = new Map<string, string[]>();
+      let updated = 0;
+      let skipped = 0;
+      let dhAssignments = 0;
+
+      hittersWithIds.forEach((player) => {
+        if (player.mlbamId) {
+          const result = positionMap.get(player.mlbamId);
+          if (result && result.positions.length > 0) {
+            positionUpdates.set(player.id, result.positions);
+            updated++;
+
+            // Track DH assignments for limited-playing-time veterans
+            if (result.positions.length === 1 && result.positions[0] === 'DH') {
+              dhAssignments++;
+            }
+          } else {
+            // No positions found (0 games in 2025) - keep their projection position
+            skipped++;
+          }
+        }
+      });
+
+      console.log(`Position updates prepared: ${positionUpdates.size} players to update`);
+      console.log('Sample updates:', Array.from(positionUpdates.entries()).slice(0, 5));
+
+      // Apply all position updates in a single state update
+      const updatedPlayers = players.map((player) => {
+        const newPositions = positionUpdates.get(player.id);
+        if (newPositions) {
+          return { ...player, positions: newPositions as any[] };
+        }
+        return player;
+      });
+
+      console.log('Applying position updates to all players');
+      setPlayers(updatedPlayers);
+
+      setPositionResults({ updated, skipped });
+
+      // Recalculate VOR with new positions
+      setNeedsVORRecalc(true);
+
+      alert(
+        `Position update complete!\n\n` +
+        `Updated: ${updated} players\n` +
+        `  - DH (limited playing time): ${dhAssignments}\n` +
+        `Skipped: ${skipped} players (no 2025 games - kept projection positions)`
+      );
+    } catch (error) {
+      console.error('Error fetching positions:', error);
+      alert(`Error fetching positions: ${error instanceof Error ? error.message : 'Unknown error'}`);
+    } finally {
+      setFetchingPositions(false);
     }
   };
 
@@ -235,6 +356,43 @@ export function ImportPage() {
                 <div className="text-sm text-gray-600">Positive VOR</div>
               </div>
             </div>
+
+            {/* Position Eligibility Fetcher */}
+            <div className="mt-6 border-t pt-6">
+              <h4 className="font-semibold mb-3">Position Eligibility</h4>
+              <p className="text-sm text-gray-600 mb-4">
+                Fetch accurate position eligibility from MLB Stats API based on 2025 game appearances (5-game minimum).
+              </p>
+
+              <button
+                onClick={handleFetchPositions}
+                disabled={fetchingPositions || importing}
+                className="btn-primary"
+              >
+                {fetchingPositions
+                  ? `Fetching... (${positionProgress.current}/${positionProgress.total})`
+                  : 'Fetch Position Eligibility from MLB API'}
+              </button>
+
+              {positionResults && (
+                <div className="mt-4 p-4 bg-green-50 border border-green-200 rounded">
+                  <p className="text-sm text-green-800">
+                    <span className="font-semibold">Updated:</span> {positionResults.updated} players
+                    <br />
+                    <span className="font-semibold">Skipped:</span> {positionResults.skipped} players (no eligible positions found)
+                  </p>
+                </div>
+              )}
+
+              {fetchingPositions && (
+                <div className="mt-4 text-center">
+                  <div className="inline-block animate-spin rounded-full h-6 w-6 border-b-2 border-blue-600"></div>
+                  <p className="mt-2 text-sm text-gray-600">
+                    This may take a few minutes... ({positionProgress.current}/{positionProgress.total})
+                  </p>
+                </div>
+              )}
+            </div>
           </>
         ) : (
           <div className="text-center py-8 text-gray-500">
@@ -290,11 +448,11 @@ export function ImportPage() {
             ← Back to Setup
           </button>
           <button
-            onClick={() => navigate('/draft')}
+            onClick={() => navigate('/keepers')}
             className="btn-primary"
             disabled={players.length === 0}
           >
-            Continue to Draft →
+            Continue to Keepers →
           </button>
         </div>
       </div>

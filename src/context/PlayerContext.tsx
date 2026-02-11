@@ -10,6 +10,7 @@ interface PlayerContextValue {
   setPlayers: (players: Player[]) => void;
   addPlayers: (newPlayers: Player[]) => void;
   updatePlayer: (playerId: string, updates: Partial<Player>) => void;
+  updateAllPlayers: (updatesMap: Map<string, Partial<Player>>) => void;
   recalculateVOR: () => void;
   recalculateScores: (scoringWeights: ScoringWeights) => void;
   draftPlayer: (playerId: string, teamId: string, round: number, pick: number) => void;
@@ -51,6 +52,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     setPlayersState(
       players.map((p) => (p.id === playerId ? { ...p, ...updates } : p))
     );
+  };
+
+  const updateAllPlayers = (updatesMap: Map<string, Partial<Player>>) => {
+    setPlayersState(players.map((p) => {
+      const updates = updatesMap.get(p.id);
+      return updates ? { ...p, ...updates } : p;
+    }));
   };
 
   const recalculateVOR = () => {
@@ -108,6 +116,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         setPlayers,
         addPlayers,
         updatePlayer,
+        updateAllPlayers,
         recalculateVOR,
         recalculateScores,
         draftPlayer,

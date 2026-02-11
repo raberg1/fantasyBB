@@ -66,6 +66,7 @@ export interface PitchingStats {
 }
 
 export interface KeeperInfo {
+  playerId: string;  // NEW - Which player is being kept
   teamId: string;
   round: number;
   year: 1 | 2 | 3;  // Year 1, 2, or 3 of keeper eligibility
@@ -77,6 +78,7 @@ export interface Player {
   team: string;              // MLB team
   positions: PlayerPosition[];
   playerType: PlayerType;
+  mlbamId?: number;          // MLB Stats API ID for fetching position eligibility
 
   // Projected stats
   hittingStats?: HittingStats;

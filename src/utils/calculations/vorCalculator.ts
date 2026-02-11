@@ -146,5 +146,6 @@ export function getTopPlayersByVOR(
     filtered = filtered.filter((p) => p.vor >= filters.minVOR!);
   }
 
-  return filtered.sort((a, b) => b.vor - a.vor).slice(0, count);
+  // Create a copy before sorting to avoid mutating the input array
+  return [...filtered].sort((a, b) => b.vor - a.vor).slice(0, count);
 }
